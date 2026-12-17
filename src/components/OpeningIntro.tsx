@@ -1,19 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
 import { cockpitAudio } from '../audio/cockpitAudio';
 import { AcademyLogo } from './AcademyLogo';
 
 interface OpeningIntroProps {
-  soundEnabled: boolean;
-  onToggleSoundDuringIntro: () => void;
   onComplete: () => void;
 }
 
-export function OpeningIntro({
-  soundEnabled,
-  onToggleSoundDuringIntro,
-  onComplete,
-}: OpeningIntroProps) {
+export function OpeningIntro({ onComplete }: OpeningIntroProps) {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
@@ -56,23 +49,8 @@ export function OpeningIntro({
         exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      {/* Subtle top-right intro controls: Sound toggle & Skip Intro */}
-      <div className="absolute top-5 right-5 flex items-center gap-3 sm:top-7 sm:right-8">
-        <button
-          type="button"
-          onClick={onToggleSoundDuringIntro}
-          aria-pressed={soundEnabled}
-          aria-label={soundEnabled ? 'Mute cockpit sound' : 'Enable cockpit sound'}
-          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-[5px] border border-[#E6E9EE] bg-white px-3 py-1.5 text-[11.5px] font-normal tracking-[0.06em] whitespace-nowrap text-[#525A66] transition-colors duration-200 hover:border-[#CFD5DF] hover:text-[#1F2329] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E1251B]"
-        >
-          {soundEnabled ? (
-            <Volume2 className="h-3.5 w-3.5 text-[#E1251B]" strokeWidth={1.65} aria-hidden="true" />
-          ) : (
-            <VolumeX className="h-3.5 w-3.5 text-[#8A929E]" strokeWidth={1.65} aria-hidden="true" />
-          )}
-          <span>{soundEnabled ? 'SOUND ON' : 'SOUND OFF'}</span>
-        </button>
-
+      {/* Top-right Skip Intro action */}
+      <div className="absolute top-5 right-5 flex items-center sm:top-7 sm:right-8">
         <button
           type="button"
           onClick={handleSkip}

@@ -6,11 +6,7 @@ import { AviationInstrumentStage } from './components/AviationInstrumentStage';
 import { GatewayButton } from './components/GatewayButton';
 import { OpeningIntro } from './components/OpeningIntro';
 import { RunwayGraphic } from './components/RunwayGraphic';
-import { SoundControls } from './components/SoundControls';
 import { GATEWAY_LINKS, type GatewayLinkItem } from './data/gatewayLinks';
-
-const SESSION_SOUND_KEY = 'airways_cockpit_sound_v1';
-const SESSION_AMBIENCE_KEY = 'airways_cockpit_ambience_v1';
 
 const BUTTON_DELAY_CLASSES = [
   '[animation-delay:190ms]',
@@ -19,125 +15,38 @@ const BUTTON_DELAY_CLASSES = [
   '[animation-delay:400ms]',
 ] as const;
 
-function readSessionBool(key: string): boolean {
-  try {
-    return window.sessionStorage.getItem(key) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function writeSessionBool(key: string, value: boolean): void {
-  try {
-    window.sessionStorage.setItem(key, value ? 'true' : 'false');
-  } catch {
-    // Ignore storage restriction in private frames
-  }
-}
-
 export default function App() {
   const [showIntro, setShowIntro] = useState(true);
-  // Strictly OFF by default on a fresh session; remembered within the visitor's session
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => readSessionBool(SESSION_SOUND_KEY));
-  const [ambienceEnabled, setAmbienceEnabled] = useState<boolean>(() =>
-    readSessionBool(SESSION_AMBIENCE_KEY)
-  );
+  const showIntroRef = useRef(true);
   const [hoveredLink, setHoveredLink] = useState<GatewayLinkItem | null>(null);
   const [activatedId, setActivatedId] = useState<GatewayLinkItem['id'] | null>(null);
   const activationTimerRef = useRef<number | null>(null);
 
-  // If visitor had already enabled sound earlier in the same session, keep engine
-  // primed without autoplaying before a user gesture.
   useEffect(() => {
-    if (!soundEnabled) return;
-    const unlockOnGesture = () => {
-      cockpitAudio.setEnabled(true, false);
-      if (ambienceEnabled) {
-        cockpitAudio.setAmbience(true);
-      }
-      window.removeEventListener('pointerdown', unlockOnGesture);
-      window.removeEventListener('keydown', unlockOnGesture);
-    };
-    window.addEventListener('pointerdown', unlockOnGesture, { once: true });
-    window.addEventListener('keydown', unlockOnGesture, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlockOnGesture);
-      window.removeEventListener('keydown', unlockOnGesture);
-    };
-  }, [soundEnabled, ambienceEnabled]);
+    showIntroRef.current = showIntro;
+  }, [showIntro]);
 
+  // Automatically attempt cockpit background ambience & intro startup audio on load;
+  // silently unlocks on first interaction if browser autoplay policies defer audio.
   useEffect(() => {
+    cockpitAudio.initAutomaticExperience(() => showIntroRef.current);
+
     return () => {
       if (activationTimerRef.current !== null) {
         window.clearTimeout(activationTimerRef.current);
       }
+      cockpitAudio.dispose();
     };
   }, []);
 
-  const handleToggleSound = useCallback(() => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      writeSessionBool(SESSION_SOUND_KEY, next);
-      cockpitAudio.setEnabled(next, true);
-      if (!next) {
-        cockpitAudio.setAmbience(false);
-      } else if (ambienceEnabled) {
-        cockpitAudio.setAmbience(true);
-      }
-      return next;
-    });
-  }, [ambienceEnabled]);
-
-  const handleToggleSoundDuringIntro = useCallback(() => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      writeSessionBool(SESSION_SOUND_KEY, next);
-      cockpitAudio.setEnabled(next, false);
-      if (next) {
-        cockpitAudio.playEngineStartup();
-        if (ambienceEnabled) {
-          cockpitAudio.setAmbience(true);
-        }
-      } else {
-        cockpitAudio.setAmbience(false);
-      }
-      return next;
-    });
-  }, [ambienceEnabled]);
-
-  const handleToggleAmbience = useCallback(() => {
-    setAmbienceEnabled((prev) => {
-      const next = !prev;
-      writeSessionBool(SESSION_AMBIENCE_KEY, next);
-
-      if (next && !soundEnabled) {
-        setSoundEnabled(true);
-        writeSessionBool(SESSION_SOUND_KEY, true);
-        cockpitAudio.setEnabled(true, true);
-      } else if (soundEnabled) {
-        cockpitAudio.playSwitchTick(true);
-      }
-
-      cockpitAudio.setAmbience(next);
-      return next;
-    });
-  }, [soundEnabled]);
-
-  const handleMuteAll = useCallback(() => {
-    setSoundEnabled(false);
-    setAmbienceEnabled(false);
-    writeSessionBool(SESSION_SOUND_KEY, false);
-    writeSessionBool(SESSION_AMBIENCE_KEY, false);
-    cockpitAudio.muteAll();
-  }, []);
-
   const handleIntroComplete = useCallback(() => {
+    showIntroRef.current = false;
     setShowIntro(false);
   }, []);
 
   const handleHoverStart = useCallback((item: GatewayLinkItem) => {
     setHoveredLink(item);
-    cockpitAudio.playSwitchTick();
+    cockpitAudio.playSwitchTick(false);
   }, []);
 
   const handleHoverEnd = useCallback(() => {
@@ -145,7 +54,7 @@ export default function App() {
   }, []);
 
   const handleSelectLink = useCallback((item: GatewayLinkItem) => {
-    cockpitAudio.playDestinationConfirm();
+    cockpitAudio.playButtonSound(item.id);
     setActivatedId(item.id);
     setHoveredLink(item);
 
@@ -163,31 +72,15 @@ export default function App() {
   return (
     <div className="relative flex min-h-screen w-full flex-col bg-white text-[#22262C]">
       {/* Short, elegant opening experience with Skip Intro */}
-      {showIntro && (
-        <OpeningIntro
-          soundEnabled={soundEnabled}
-          onToggleSoundDuringIntro={handleToggleSoundDuringIntro}
-          onComplete={handleIntroComplete}
-        />
-      )}
+      {showIntro && <OpeningIntro onComplete={handleIntroComplete} />}
 
       {/* Subtle animated flight-path & aircraft silhouette background layer */}
       <AviationBackground />
 
-      {/* Top Header: Official Logo + Cockpit Sound Controls */}
-      <header className="relative z-20 mx-auto flex w-full max-w-[1200px] flex-col items-center justify-between gap-4 px-5 pt-6 pb-2 sm:flex-row sm:px-8 sm:pt-8 lg:px-12">
+      {/* Top Header: Official Academy Logo */}
+      <header className="relative z-20 mx-auto flex w-full max-w-[1200px] items-center justify-center px-5 pt-6 pb-2 sm:justify-start sm:px-8 sm:pt-8 lg:px-12">
         <div className="animate-gateway-fade flex items-center justify-center sm:justify-start">
           <AcademyLogo size="header" />
-        </div>
-
-        <div className="animate-gateway-fade [animation-delay:80ms]">
-          <SoundControls
-            soundEnabled={soundEnabled}
-            ambienceEnabled={ambienceEnabled}
-            onToggleSound={handleToggleSound}
-            onToggleAmbience={handleToggleAmbience}
-            onMuteAll={handleMuteAll}
-          />
         </div>
       </header>
 
